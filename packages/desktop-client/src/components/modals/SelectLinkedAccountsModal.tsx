@@ -38,6 +38,7 @@ import {
 } from '#accounts';
 import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import type { AutocompleteItem } from '#components/autocomplete/Autocomplete';
+import { AccountWithIdentifier } from '#components/banksync/AccountWithIdentifier';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
@@ -48,7 +49,6 @@ import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
-import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
 import { liveQuery } from '#queries/liveQuery';
@@ -670,7 +670,13 @@ export function BankAccountName({
       ? account.iban?.trim()
       : undefined;
   if (iban) {
-    return <AccountWithIban name={account.name} iban={iban} mobile={mobile} />;
+    return (
+      <AccountWithIdentifier
+        name={account.name}
+        identifier={{ displayValue: `…${iban.slice(-4)}`, fullValue: iban }}
+        mobile={mobile}
+      />
+    );
   }
 
   return mobile ? (
@@ -686,71 +692,6 @@ export function BankAccountName({
       >
         {account.name}
       </View>
-    </Tooltip>
-  );
-}
-
-function AccountWithIban({
-  name,
-  iban,
-  mobile,
-}: {
-  name: string;
-  iban: string;
-  mobile: boolean;
-}) {
-  const privacyMode = usePrivacyMode();
-  const [focused, setFocused] = useState(false);
-  // The server falls back to the IBAN for unnamed accounts.
-  const label = name.trim() === iban ? '' : name;
-  if (privacyMode) {
-    return label || '••••';
-  }
-  if (mobile) {
-    return (
-      <>
-        {label}
-        <Text style={{ color: theme.pageTextSubdued, fontWeight: 400 }}>
-          {label && ' '}
-          {iban}
-        </Text>
-      </>
-    );
-  }
-  const details = label ? `${label} · ${iban}` : iban;
-  return (
-    <Tooltip
-      content={details}
-      triggerProps={focused ? { isOpen: true, onOpenChange: setFocused } : {}}
-    >
-      <Button
-        variant="bare"
-        aria-label={details}
-        onFocusChange={setFocused}
-        onPress={() => setFocused(true)}
-        style={{
-          justifyContent: 'flex-start',
-          padding: 0,
-          gap: spacing.xs,
-          color: theme.tableText,
-        }}
-      >
-        {label && (
-          <Text style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {label}
-          </Text>
-        )}
-        <Text
-          style={{
-            flexShrink: 0,
-            color: theme.pageTextSubdued,
-            textDecoration: 'underline dotted',
-            textUnderlineOffset: '2px',
-          }}
-        >
-          …{iban.slice(-4)}
-        </Text>
-      </Button>
     </Tooltip>
   );
 }

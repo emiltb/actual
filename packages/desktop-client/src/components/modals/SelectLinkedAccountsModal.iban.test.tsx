@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AccountWithIdentifier } from '#components/banksync/AccountWithIdentifier';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { BankAccountName } from './SelectLinkedAccountsModal';
@@ -99,4 +100,30 @@ it('shows the full identifier on keyboard focus', async () => {
   render(<BankAccountName account={account} syncSource="enableBanking" />);
   act(() => screen.getByRole('button').focus());
   expect(await screen.findByRole('tooltip')).toHaveTextContent(account.iban);
+});
+
+describe.each([false, true])('masked identifiers (mobile=%s)', mobile => {
+  it('uses the supplied mask without offering a full value', () => {
+    const { container } = render(
+      <AccountWithIdentifier
+        name="Savings"
+        identifier={{ displayValue: 'XX 712' }}
+        mobile={mobile}
+      />,
+    );
+    expect(container).toHaveTextContent('Savings XX 712');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('hides the mask in privacy mode', () => {
+    vi.mocked(usePrivacyMode).mockReturnValueOnce(true);
+    const { container } = render(
+      <AccountWithIdentifier
+        name="Savings"
+        identifier={{ displayValue: 'XX 712' }}
+        mobile={mobile}
+      />,
+    );
+    expect(container.textContent).toBe('Savings');
+  });
 });
