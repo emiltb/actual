@@ -42,7 +42,14 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { PrivacyFilter } from '#components/PrivacyFilter';
-import { Cell, Field, Row, Table, TableHeader } from '#components/table';
+import {
+  Cell,
+  Field,
+  Row,
+  ROW_HEIGHT,
+  Table,
+  TableHeader,
+} from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -208,6 +215,13 @@ export function SelectLinkedAccountsModal({
   syncSource,
   upgradingAccountId,
 }: SelectLinkedAccountsModalProps) {
+  // The virtualized table needs the same height for every row.
+  const rowHeight =
+    syncSource === 'enableBanking' &&
+    externalAccounts?.some(account => account.iban?.trim())
+      ? ROW_HEIGHT + 32
+      : ROW_HEIGHT;
+
   const propsWithSortedExternalAccounts =
     useMemo<SelectLinkedAccountsModalProps>(() => {
       const toSort = externalAccounts ? [...externalAccounts] : [];
@@ -578,6 +592,7 @@ export function SelectLinkedAccountsModal({
               </TableHeader>
 
               <Table<ExternalAccount & { id: string }>
+                rowHeight={rowHeight}
                 items={propsWithSortedExternalAccounts.externalAccounts.map(
                   acc => ({ ...acc, id: acc.account_id }),
                 )}
@@ -594,6 +609,7 @@ export function SelectLinkedAccountsModal({
                   return (
                     <TableRow
                       key={item.id}
+                      rowHeight={rowHeight}
                       externalAccount={item}
                       chosenAccount={chosenAccount}
                       localAccounts={localAccounts}
@@ -654,6 +670,57 @@ type ExternalAccount =
   | SyncServerPluggyAiAccount
   | SyncServerAkahuAccount
   | SyncServerEnableBankingAccount;
+
+export function BankAccountName({
+  account,
+  syncSource,
+  mobile = false,
+}: {
+  account: ExternalAccount;
+  syncSource: SelectLinkedAccountsModalProps['syncSource'];
+  mobile?: boolean;
+}) {
+  const iban =
+    syncSource === 'enableBanking' && 'iban' in account
+      ? account.iban?.trim()
+      : undefined;
+  // Enable Banking uses the IBAN as the name when the bank omits it.
+  const showName = !iban || account.name.trim() !== iban;
+
+  return (
+    <>
+      {showName &&
+        (mobile ? (
+          account.name
+        ) : (
+          <Tooltip content={account.name}>
+            <View
+              style={{
+                textOverflow: 'ellipsis',
+                overflow: 'hidden',
+                whiteSpace: 'nowrap',
+                display: 'block',
+              }}
+            >
+              {account.name}
+            </View>
+          </Tooltip>
+        ))}
+      {iban && (
+        <View
+          style={{
+            overflowWrap: 'anywhere',
+            fontSize: 12,
+            lineHeight: '15px',
+            fontWeight: 400,
+          }}
+        >
+          <PrivacyFilter>{iban}</PrivacyFilter>
+        </View>
+      )}
+    </>
+  );
+}
 
 type StartingBalanceInfo = {
   date: string;
@@ -727,6 +794,7 @@ type SharedAccountRowProps = {
 };
 
 type TableRowProps = SharedAccountRowProps & {
+  rowHeight: number;
   customStartingDate: CustomStartingSettings;
   onSetCustomStartingDate: (
     accountId: string,
@@ -767,6 +835,7 @@ function useStartingBalanceInfo(accountId: string | undefined) {
 }
 
 function TableRow({
+  rowHeight,
   externalAccount,
   chosenAccount,
   localAccounts,
@@ -798,7 +867,7 @@ function TableRow({
   });
 
   return (
-    <Row style={{ backgroundColor: theme.tableBackground }}>
+    <Row height={rowHeight} style={{ backgroundColor: theme.tableBackground }}>
       {/* Institution to Sync */}
       <Field width={150}>
         <Tooltip content={getInstitutionName(externalAccount)}>
@@ -814,18 +883,8 @@ function TableRow({
         </Tooltip>
       </Field>
       {/* Bank Account To Sync */}
-      <Field width={150}>
-        <Tooltip content={externalAccount.name}>
-          <View
-            style={{
-              textOverflow: 'ellipsis',
-              overflow: 'hidden',
-              display: 'block',
-            }}
-          >
-            {externalAccount.name}
-          </View>
-        </Tooltip>
+      <Field width={150} truncate={false}>
+        <BankAccountName account={externalAccount} syncSource={syncSource} />
       </Field>
       {/* Balance */}
       <Field width={120} style={{ textAlign: 'right' }}>
@@ -1131,7 +1190,11 @@ function AccountCard({
           overflowWrap: 'break-word',
         }}
       >
-        {externalAccount.name}
+        <BankAccountName
+          account={externalAccount}
+          syncSource={syncSource}
+          mobile
+        />
       </View>
 
       <View

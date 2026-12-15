@@ -60,6 +60,7 @@ export type EnableBankingRawBalance = {
 // Normalized type for client-side account selection (matches SimpleFIN/PluggyAI pattern)
 export type SyncServerEnableBankingAccount = {
   account_id: string;
+  iban?: string;
   name: string;
   institution: string;
   balance: number;
