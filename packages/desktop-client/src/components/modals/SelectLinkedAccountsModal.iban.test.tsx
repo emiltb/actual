@@ -1,9 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { BankAccountName } from './SelectLinkedAccountsModal';
 
-vi.mock('#hooks/usePrivacyMode', () => ({ usePrivacyMode: () => false }));
+vi.mock('#hooks/usePrivacyMode', () => ({
+  usePrivacyMode: vi.fn(() => false),
+}));
 
 const account = {
   account_id: 'a',
@@ -30,8 +34,10 @@ describe.each([false, true])('BankAccountName (mobile=%s)', mobile => {
       </>,
     );
     expect(screen.getAllByText('Alex')).toHaveLength(2);
-    expect(screen.getByText(account.iban)).toBeInTheDocument();
-    expect(screen.getByText(other.iban)).toBeInTheDocument();
+    expect(
+      screen.getByText(mobile ? account.iban : '…0001'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(mobile ? other.iban : '…0002')).toBeInTheDocument();
   });
 
   it('shows the fallback IBAN only once', () => {
@@ -42,7 +48,7 @@ describe.each([false, true])('BankAccountName (mobile=%s)', mobile => {
         mobile={mobile}
       />,
     );
-    expect(container.textContent).toBe(account.iban);
+    expect(container.textContent).toBe(mobile ? account.iban : '…0001');
   });
 
   it.each([undefined, '  '])('handles an absent or blank IBAN (%s)', iban => {
@@ -56,14 +62,41 @@ describe.each([false, true])('BankAccountName (mobile=%s)', mobile => {
     expect(container.textContent).toBe(account.name);
   });
 
-  it('leaves other providers unchanged', () => {
+  it('hides the identifier even when used as a fallback name in privacy mode', () => {
+    vi.mocked(usePrivacyMode).mockReturnValueOnce(true);
     const { container } = render(
       <BankAccountName
-        account={account}
-        syncSource="simpleFin"
+        account={{ ...account, name: account.iban }}
+        syncSource="enableBanking"
         mobile={mobile}
       />,
     );
-    expect(container.textContent).toBe(account.name);
+    expect(container.innerHTML).not.toContain('0001');
   });
+
+  it.each(['simpleFin', 'goCardless', 'pluggyai', 'akahu'] as const)(
+    'leaves %s unchanged',
+    syncSource => {
+      const { container } = render(
+        <BankAccountName
+          account={account}
+          syncSource={syncSource}
+          mobile={mobile}
+        />,
+      );
+      expect(container.textContent).toBe(account.name);
+    },
+  );
+});
+
+it('shows the full identifier on hover', async () => {
+  render(<BankAccountName account={account} syncSource="enableBanking" />);
+  fireEvent.mouseOver(screen.getByText('…0001'));
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(account.iban);
+});
+
+it('shows the full identifier on keyboard focus', async () => {
+  render(<BankAccountName account={account} syncSource="enableBanking" />);
+  act(() => screen.getByRole('button').focus());
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(account.iban);
 });

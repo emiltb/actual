@@ -42,19 +42,13 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { PrivacyFilter } from '#components/PrivacyFilter';
-import {
-  Cell,
-  Field,
-  Row,
-  ROW_HEIGHT,
-  Table,
-  TableHeader,
-} from '#components/table';
+import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
 import { liveQuery } from '#queries/liveQuery';
@@ -215,13 +209,6 @@ export function SelectLinkedAccountsModal({
   syncSource,
   upgradingAccountId,
 }: SelectLinkedAccountsModalProps) {
-  // The virtualized table needs the same height for every row.
-  const rowHeight =
-    syncSource === 'enableBanking' &&
-    externalAccounts?.some(account => account.iban?.trim())
-      ? ROW_HEIGHT + 32
-      : ROW_HEIGHT;
-
   const propsWithSortedExternalAccounts =
     useMemo<SelectLinkedAccountsModalProps>(() => {
       const toSort = externalAccounts ? [...externalAccounts] : [];
@@ -592,7 +579,6 @@ export function SelectLinkedAccountsModal({
               </TableHeader>
 
               <Table<ExternalAccount & { id: string }>
-                rowHeight={rowHeight}
                 items={propsWithSortedExternalAccounts.externalAccounts.map(
                   acc => ({ ...acc, id: acc.account_id }),
                 )}
@@ -609,7 +595,6 @@ export function SelectLinkedAccountsModal({
                   return (
                     <TableRow
                       key={item.id}
-                      rowHeight={rowHeight}
                       externalAccount={item}
                       chosenAccount={chosenAccount}
                       localAccounts={localAccounts}
@@ -684,41 +669,89 @@ export function BankAccountName({
     syncSource === 'enableBanking' && 'iban' in account
       ? account.iban?.trim()
       : undefined;
-  // Enable Banking uses the IBAN as the name when the bank omits it.
-  const showName = !iban || account.name.trim() !== iban;
+  if (iban) {
+    return <AccountWithIban name={account.name} iban={iban} mobile={mobile} />;
+  }
 
+  return mobile ? (
+    account.name
+  ) : (
+    <Tooltip content={account.name}>
+      <View
+        style={{
+          textOverflow: 'ellipsis',
+          overflow: 'hidden',
+          display: 'block',
+        }}
+      >
+        {account.name}
+      </View>
+    </Tooltip>
+  );
+}
+
+function AccountWithIban({
+  name,
+  iban,
+  mobile,
+}: {
+  name: string;
+  iban: string;
+  mobile: boolean;
+}) {
+  const privacyMode = usePrivacyMode();
+  const [focused, setFocused] = useState(false);
+  // The server falls back to the IBAN for unnamed accounts.
+  const label = name.trim() === iban ? '' : name;
+  if (privacyMode) {
+    return label || '••••';
+  }
+  if (mobile) {
+    return (
+      <>
+        {label}
+        <Text style={{ color: theme.pageTextSubdued, fontWeight: 400 }}>
+          {label && ' '}
+          {iban}
+        </Text>
+      </>
+    );
+  }
+  const details = label ? `${label} · ${iban}` : iban;
   return (
-    <>
-      {showName &&
-        (mobile ? (
-          account.name
-        ) : (
-          <Tooltip content={account.name}>
-            <View
-              style={{
-                textOverflow: 'ellipsis',
-                overflow: 'hidden',
-                whiteSpace: 'nowrap',
-                display: 'block',
-              }}
-            >
-              {account.name}
-            </View>
-          </Tooltip>
-        ))}
-      {iban && (
-        <View
+    <Tooltip
+      content={details}
+      triggerProps={focused ? { isOpen: true, onOpenChange: setFocused } : {}}
+    >
+      <Button
+        variant="bare"
+        aria-label={details}
+        onFocusChange={setFocused}
+        onPress={() => setFocused(true)}
+        style={{
+          justifyContent: 'flex-start',
+          padding: 0,
+          gap: spacing.xs,
+          color: theme.tableText,
+        }}
+      >
+        {label && (
+          <Text style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {label}
+          </Text>
+        )}
+        <Text
           style={{
-            overflowWrap: 'anywhere',
-            fontSize: 12,
-            lineHeight: '15px',
-            fontWeight: 400,
+            flexShrink: 0,
+            color: theme.pageTextSubdued,
+            textDecoration: 'underline dotted',
+            textUnderlineOffset: '2px',
           }}
         >
-          <PrivacyFilter>{iban}</PrivacyFilter>
-        </View>
-      )}
-    </>
+          …{iban.slice(-4)}
+        </Text>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -794,7 +827,6 @@ type SharedAccountRowProps = {
 };
 
 type TableRowProps = SharedAccountRowProps & {
-  rowHeight: number;
   customStartingDate: CustomStartingSettings;
   onSetCustomStartingDate: (
     accountId: string,
@@ -835,7 +867,6 @@ function useStartingBalanceInfo(accountId: string | undefined) {
 }
 
 function TableRow({
-  rowHeight,
   externalAccount,
   chosenAccount,
   localAccounts,
@@ -867,7 +898,7 @@ function TableRow({
   });
 
   return (
-    <Row height={rowHeight} style={{ backgroundColor: theme.tableBackground }}>
+    <Row style={{ backgroundColor: theme.tableBackground }}>
       {/* Institution to Sync */}
       <Field width={150}>
         <Tooltip content={getInstitutionName(externalAccount)}>
@@ -883,7 +914,7 @@ function TableRow({
         </Tooltip>
       </Field>
       {/* Bank Account To Sync */}
-      <Field width={150} truncate={false}>
+      <Field width={150}>
         <BankAccountName account={externalAccount} syncSource={syncSource} />
       </Field>
       {/* Balance */}
